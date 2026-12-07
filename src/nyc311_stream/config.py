@@ -30,6 +30,13 @@ class Settings:
     # Each refresh re-reads requests created this many days back, which picks up
     # late-published requests and status/closure changes inside the window.
     refresh_window_days: int = 7
+    # After each complete refresh, re-check requests last seen Open that were created
+    # before the window but within this many days. 0 turns reconciliation off.
+    reconcile_lookback_days: int = 90
+    # Most open requests re-checked per run, least recently checked first.
+    reconcile_max_keys: int = 2000
+    # Keys per `unique_key in (...)` lookup, which keeps each request URL short.
+    reconcile_batch_keys: int = 200
     pipeline_db_url: str = "postgresql://airflow:airflow@postgres/airflow"
     source_name: str = "nyc311_service_requests"
     flush_timeout_seconds: float = 60.0
@@ -51,6 +58,12 @@ class Settings:
             raise ValueError("max_records_per_run must be at least 1")
         if self.refresh_window_days < 1:
             raise ValueError("refresh_window_days must be at least 1")
+        if self.reconcile_lookback_days < 0:
+            raise ValueError("reconcile_lookback_days must not be negative")
+        if self.reconcile_max_keys < 1:
+            raise ValueError("reconcile_max_keys must be at least 1")
+        if not 1 <= self.reconcile_batch_keys <= 1000:
+            raise ValueError("reconcile_batch_keys must be between 1 and 1000")
         if not self.pipeline_db_url.strip():
             raise ValueError("pipeline_db_url must not be empty")
         if self.flush_timeout_seconds <= 0:
@@ -70,6 +83,11 @@ class Settings:
             batch_size=int(_env("API_BATCH_SIZE", str(cls.batch_size))),
             max_records_per_run=int(_env("MAX_RECORDS_PER_RUN", str(cls.max_records_per_run))),
             refresh_window_days=int(_env("REFRESH_WINDOW_DAYS", str(cls.refresh_window_days))),
+            reconcile_lookback_days=int(
+                _env("RECONCILE_LOOKBACK_DAYS", str(cls.reconcile_lookback_days))
+            ),
+            reconcile_max_keys=int(_env("RECONCILE_MAX_KEYS", str(cls.reconcile_max_keys))),
+            reconcile_batch_keys=int(_env("RECONCILE_BATCH_KEYS", str(cls.reconcile_batch_keys))),
             pipeline_db_url=_env("PIPELINE_DB_URL", cls.pipeline_db_url),
             source_name=_env("SOURCE_NAME", cls.source_name),
             flush_timeout_seconds=float(

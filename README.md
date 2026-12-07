@@ -4,6 +4,47 @@
 
 **Airflow · Kafka (KRaft) · Spark Structured Streaming · Cassandra · Postgres · Docker Compose**
 
+## Case study: a closure that lands after the refresh window
+
+```mermaid
+flowchart LR
+    LOAD[NYC daily load<br/>rowsUpdatedAt changes] --> R[Refresh<br/>requests created in the last 7 days]
+    R -->|publish| K[(Kafka)]
+    R -->|keys seen Open / Closed| OPEN[(Postgres<br/>open_requests)]
+    OPEN -->|"Open, created 7 to 90 days ago,<br/>least recently checked, max 2,000"| L["Reconcile<br/>unique_key in (...) lookups"]
+    L -->|current version| K
+    L -->|closed keys leave the list| OPEN
+    K --> SS[Spark: newest version per key] --> C[(Cassandra<br/>upsert on unique_key)]
+```
+
+**What wasn't working.** NYC publishes 311 changes in one bulk load a day, and the API cannot sort the dataset by last update. So after each load the pipeline re-reads every request *created* in the last 7 days. A request created on Nov 1 and closed on Nov 11 falls outside that window by the time its closure is published. The pipeline kept showing it as Open, and nothing in the run audit said so.
+
+**What I built.** The refresh now records which requests it saw Open in a small Postgres table. After the window is fully read, a reconciliation step looks up, by `unique_key`, the Open requests that have aged out of the window and publishes their current version. Closed ones leave the list. Ones still open, or no longer published, go to the back of the queue. Each run's audit row records `reconcile_checked` and `reconcile_closed`.
+
+**Why this design.** Widening the window to 90 days would re-read roughly 13 times as many rows on every load to find a few closures. Key lookups only touch requests the pipeline already believes are open. The work is bounded on purpose: only requests created within `RECONCILE_LOOKBACK_DAYS` (default 90), at most `RECONCILE_MAX_KEYS` per run (default 2,000), in lookups of 200 keys. A larger backlog is worked through over several loads, oldest-checked first, instead of making one run unpredictable. Reconciliation runs only after Kafka acknowledges the refresh, and a failed reconciliation is retried on the next run without re-reading the window. The closure lands as a newer version of the same key, so Spark's newest-version-wins rule and Cassandra's upsert replace the row instead of adding one.
+
+**What the tests prove.** `tests/test_late_closure.py` replays a **seeded case**, not a recorded outage. Request 70000100 is captured Open on Nov 1, closed by NYC on Nov 11, and published in the Nov 12 load:
+
+```text
+pipeline                  status   closed_date (UTC)          rows in table  lookups
+7-day window only         Open     None                       3              0
+window + reconciliation   Closed   2026-11-11T19:05:00.000Z   3              1
+
+reconcile_checked=1 reconcile_closed=1
+```
+
+The same file shows that a second run on the same load does nothing, that a failed lookup is retried on the next run, that the age and count limits hold (a July request is never looked up, no lookup exceeds the batch size), that keys still open rotate to the back of the queue, and that keys are validated before they reach a SoQL query. The sink in this test is an in-memory stand-in that keeps the newest version per key; the real Spark and Cassandra behavior is covered by the contract tests and the Compose run in CI.
+
+What it does not do: a request older than the lookback, or one first published after it aged out of the window, is still not reconciled. The live API was not available while this was built, so there is no measured count of late closures yet.
+
+Reproduce it (Python 3.11, no Docker needed):
+
+```bash
+make install && make replay-late-closure
+```
+
+## How the pipeline works
+
 An end-to-end pipeline for real NYC 311 service-request data. Airflow checks the official NYC Open Data Socrata API for each new daily load and refreshes recent requests (new requests, late arrivals, and status or closure changes), publishes versioned events to Kafka, Spark validates and parses the stream, and Cassandra stores the latest version of each request. Postgres keeps the refresh progress and an audit row for every run; Kafka UI, Spark UI, and Airflow expose operational state.
 
 The source dataset is [NYC 311 Service Requests from 2020 to Present](https://data.cityofnewyork.us/Social-Services/311-Service-Requests/erm2-nwe9). NYC Open Data says the dataset is updated daily, includes request type, responding agency, status, and location, and does not expose the customer’s personally identifying information.
@@ -25,7 +66,7 @@ flowchart LR
 | Layer | Safeguard |
 |---|---|
 | Source | Official API, bounded SoQL queries, request timeouts, retries for 429/5xx responses, and `Retry-After` support. |
-| Change capture | NYC publishes in daily bulk loads. Each hourly run reads the dataset's `rowsUpdatedAt`; without a new load it is a no-op. After a load it re-reads every request created in the last `REFRESH_WINDOW_DAYS` (default 7; about 60,000 rows in November 2026), keyset-paged on `(created_date, unique_key)`, so closures and late-published requests are captured. Changes to requests older than the window are not. The API cannot sort the dataset by `:updated_at`, which rules out a pure change cursor. |
+| Change capture | NYC publishes in daily bulk loads. Each hourly run reads the dataset's `rowsUpdatedAt`; without a new load it is a no-op. After a load it re-reads every request created in the last `REFRESH_WINDOW_DAYS` (default 7; about 60,000 rows in November 2026), keyset-paged on `(created_date, unique_key)`, so closures and late-published requests are captured. Requests last seen Open that are older than the window are then re-checked by key (see the case study above), within `RECONCILE_LOOKBACK_DAYS` and `RECONCILE_MAX_KEYS`. The API cannot sort the dataset by `:updated_at`, which rules out a pure change cursor. |
 | Incremental state | Postgres stores the refresh position, which is saved only after Kafka acknowledges every message. A refresh that hits `MAX_RECORDS_PER_RUN` resumes on the next run. Every run, including failures, gets an audit row. Replays are safe because Cassandra upserts on `unique_key`, and Spark keeps only the newest version of a request within each micro-batch. |
 | Validation | Required fields, timestamps, and coordinates are normalized before publishing. Source timestamps are NYC wall-clock time with no zone; they are converted to UTC (handling daylight saving time) and SoQL queries use zone-less literals, which is what Socrata accepts. Invalid rows go to a dead-letter topic with the original payload and reason. |
 | Kafka | KRaft mode, explicit topic creation, auto-creation disabled, idempotent producer, `acks=all`, keyed messages, and delivery tracking. |
@@ -70,7 +111,8 @@ Inspect the refresh state and run audit in Postgres:
 ```bash
 docker compose exec postgres psql -U airflow -d airflow -c "SELECT * FROM pipeline.refresh_state;"
 docker compose exec postgres psql -U airflow -d airflow -c \
-  "SELECT status, pages, fetched, produced, dead_lettered, refresh_complete, error
+  "SELECT status, pages, fetched, produced, dead_lettered, refresh_complete,
+          reconcile_checked, reconcile_closed, error
    FROM pipeline.ingestion_runs ORDER BY finished_at DESC LIMIT 5;"
 ```
 
@@ -100,7 +142,7 @@ make compose-down
 
 `RUN_LIVE_TESTS=1 python -m pytest tests/test_live_api.py` runs two opt-in checks against the real NYC API, confirming Socrata accepts the queries the client builds.
 
-The tests cover the dashboard's data preparation (New York time, shares, closure-time statistics, data-quality counts), Socrata response handling, query literal format, NYC time-zone conversion across daylight saving time, keyset paging and resume, no-op runs without a new load, failed-run auditing, newest-version-wins deduplication, cursor ordering, timestamp and coordinate validation, DLQ behavior, delivery failures, Postgres state boundaries, Kafka/Spark/Cassandra schema alignment, malformed messages, and no-record-loss partitioning between valid and rejected outputs.
+The tests cover the dashboard's data preparation (New York time, shares, closure-time statistics, data-quality counts), Socrata response handling, query literal format, NYC time-zone conversion across daylight saving time, keyset paging and resume, no-op runs without a new load, late-closure reconciliation and its limits, failed-run auditing, newest-version-wins deduplication, cursor ordering, timestamp and coordinate validation, DLQ behavior, delivery failures, Postgres state boundaries, Kafka/Spark/Cassandra schema alignment, malformed messages, and no-record-loss partitioning between valid and rejected outputs.
 
 GitHub Actions runs lint and tests, then builds the complete 13-service Docker Compose stack and executes the end-to-end check.
 
