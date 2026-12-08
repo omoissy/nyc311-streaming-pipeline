@@ -66,6 +66,10 @@ class FakeClient:
             ]
         return rows[:limit]
 
+    def fetch_by_keys(self, keys):
+        wanted = set(keys)
+        return [r for r in self.records if r["unique_key"] in wanted]
+
 
 class FakeStore:
     def __init__(self, state=None):
@@ -83,6 +87,15 @@ class FakeStore:
 
     def record_run(self, values):
         self.runs.append(dict(values))
+
+    def sync_open(self, seen, checked_at):
+        pass
+
+    def mark_checked(self, keys, checked_at):
+        pass
+
+    def stale_open(self, before, since, limit):
+        return []
 
 
 def make_requests(count):
