@@ -37,7 +37,7 @@ x-airflow-common: &airflow-common
 
 x-spark-common: &spark-common
   build: ./spark
-  image: nyc311-pipeline/spark:3.5.5
+  image: nyc311-pipeline/spark:3.5.10
   volumes:
     - spark-checkpoints:/opt/spark-checkpoints
 

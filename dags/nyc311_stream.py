@@ -72,6 +72,7 @@ def nyc311_stream():
     @task(execution_timeout=timedelta(minutes=50))
     def ingest_nyc311() -> dict:
         from airflow.operators.python import get_current_context
+
         from nyc311_stream.config import Settings
         from nyc311_stream.producer import run_ingestion
 

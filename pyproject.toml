@@ -9,9 +9,9 @@ description = "Real NYC 311 data pipeline with Airflow, Kafka, Spark and Cassand
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-  "confluent-kafka==2.8.0",
+  "confluent-kafka==2.16.2",
   "psycopg2-binary==2.9.13",
-  "requests>=2.33.0",
+  "requests>=2.34.2",
   "tzdata==2025.2",
 ]
 
@@ -20,7 +20,7 @@ dev = [
   "pandas==3.1.2",
   "pyspark==3.5.8",
   "pytest==9.2.0",
-  "ruff==0.8.6",
+  "ruff==0.17.6",
 ]
 
 [tool.setuptools.packages.find]

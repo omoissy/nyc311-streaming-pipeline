@@ -4,7 +4,7 @@
 # and workers never resolve packages from Maven at startup.
 FROM apache/spark:3.5.10-scala2.12-java17-python3-ubuntu
 
-ARG SPARK_VERSION=3.5.5
+ARG SPARK_VERSION=3.5.10
 ARG SCALA_VERSION=2.12
 ARG KAFKA_CLIENTS_VERSION=3.4.1
 ARG COMMONS_POOL2_VERSION=2.11.1
