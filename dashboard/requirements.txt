@@ -1,6 +1,6 @@
 altair==5.5.0
 cassandra-driver==3.29.2
-confluent-kafka==2.8.0
+confluent-kafka==2.16.2
 pandas==2.2.3
 # Pulled in by streamlit; set a floor because releases before 13.0.0 have known CVEs.
 pillow>=13.0.0
