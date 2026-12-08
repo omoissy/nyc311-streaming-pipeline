@@ -31,7 +31,8 @@ jobs:
       - run: make check
       - name: Dependency audit (fails on any known vulnerability)
         run: |
-          python -m pip install pip-audit==2.10.1
+          # The runner's preinstalled setuptools (79.x on Python 3.11) has known CVEs.
+          python -m pip install --upgrade "setuptools>=84.1.0" pip-audit==2.10.1
           pip-audit --skip-editable
           pip-audit -r airflow/requirements.txt -r dashboard/requirements.txt
 
