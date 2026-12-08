@@ -2,7 +2,7 @@
 
 # Spark runtime with the Kafka source and Cassandra connector baked in, so the driver
 # and workers never resolve packages from Maven at startup.
-FROM apache/spark:3.5.5-scala2.12-java17-python3-ubuntu
+FROM apache/spark:3.5.10-scala2.12-java17-python3-ubuntu
 
 ARG SPARK_VERSION=3.5.5
 ARG SCALA_VERSION=2.12
