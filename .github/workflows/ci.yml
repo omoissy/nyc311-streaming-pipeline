@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4, PySpark tests need a JVM
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v4, PySpark tests need a JVM
         with:
           distribution: temurin
           java-version: "17"
