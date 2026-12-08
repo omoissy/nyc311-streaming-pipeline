@@ -9,5 +9,9 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 COPY app.py metrics.py ./
 
+# Run as an unprivileged user; Streamlit only needs a writable home directory.
+RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin dashboard
+USER dashboard
+
 EXPOSE 8501
 CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501"]
