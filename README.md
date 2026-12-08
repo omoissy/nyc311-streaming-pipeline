@@ -78,10 +78,24 @@ flowchart LR
 
 Requires Docker Desktop or another Docker Engine with Compose v2 and approximately 6 GB of RAM.
 
+Create `.env` (gitignored) from the template and fill in every value. Compose refuses to start while a required value is empty, and there are no default passwords.
+
+```bash
+cp .env.example .env
+# Fernet key (AIRFLOW_FERNET_KEY):
+python3 -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
+# Webserver secret key (AIRFLOW_SECRET_KEY) and URL-safe passwords (POSTGRES_PASSWORD, AIRFLOW_ADMIN_PASSWORD):
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Then start the stack:
+
 ```bash
 docker compose up -d --build
 docker compose ps
 ```
+
+Every published port is bound to `127.0.0.1`, so the UIs, Kafka, Cassandra and Spark are reachable only from this machine.
 
 The scheduled DAG is paused by default. Open Airflow at http://localhost:8080, unpause `nyc311_stream`, and trigger it. Or run the end-to-end check:
 
@@ -93,7 +107,7 @@ The e2e check waits for the stack, triggers an Airflow run for recent NYC 311 re
 
 | Service | URL |
 |---|---|
-| Airflow (`airflow` / `airflow`) | http://localhost:8080 |
+| Airflow (`AIRFLOW_ADMIN_USER` / `AIRFLOW_ADMIN_PASSWORD` from `.env`) | http://localhost:8080 |
 | Kafka UI | http://localhost:8085 |
 | Spark master | http://localhost:9090 |
 | Spark streaming query | http://localhost:4040 |
@@ -144,7 +158,7 @@ make compose-down
 
 The tests cover the dashboard's data preparation (New York time, shares, closure-time statistics, data-quality counts), Socrata response handling, query literal format, NYC time-zone conversion across daylight saving time, keyset paging and resume, no-op runs without a new load, late-closure reconciliation and its limits, failed-run auditing, newest-version-wins deduplication, cursor ordering, timestamp and coordinate validation, DLQ behavior, delivery failures, Postgres state boundaries, Kafka/Spark/Cassandra schema alignment, malformed messages, and no-record-loss partitioning between valid and rejected outputs.
 
-GitHub Actions runs lint and tests, then builds the complete 13-service Docker Compose stack and executes the end-to-end check.
+GitHub Actions runs lint, tests and a `pip-audit` dependency audit (which fails on any known vulnerability), then builds the complete 13-service Docker Compose stack and executes the end-to-end check.
 
 ## Project layout
 
@@ -169,3 +183,7 @@ PYTHONPATH=src python -m nyc311_stream --bootstrap localhost:9092 --max-records 
 ## Data and privacy
 
 This project stores service-request metadata needed for operational analysis. It does not ingest customer names, phone numbers, or email addresses. Exact incident locations from the public dataset should be handled according to the NYC Open Data terms and can be removed or generalized before wider publication.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -6,7 +6,14 @@ set -euo pipefail
 compose=(docker compose)
 dag_id=nyc311_stream
 airflow_url=${AIRFLOW_URL:-http://localhost:8080}
-airflow_auth="${AIRFLOW_ADMIN_USER:-airflow}:${AIRFLOW_ADMIN_PASSWORD:-airflow}"
+# Use the same Airflow login as the stack: read .env when the variables are not exported.
+if [[ -z "${AIRFLOW_ADMIN_USER:-}" || -z "${AIRFLOW_ADMIN_PASSWORD:-}" ]] && [[ -f .env ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source .env
+  set +a
+fi
+airflow_auth="${AIRFLOW_ADMIN_USER:?set AIRFLOW_ADMIN_USER in .env}:${AIRFLOW_ADMIN_PASSWORD:?set AIRFLOW_ADMIN_PASSWORD in .env}"
 # Keep CI light: a few hundred real requests from the last two days.
 max_records=${E2E_MAX_RECORDS:-300}
 window_days=${E2E_REFRESH_WINDOW_DAYS:-2}

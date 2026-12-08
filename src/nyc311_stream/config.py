@@ -37,7 +37,8 @@ class Settings:
     reconcile_max_keys: int = 2000
     # Keys per `unique_key in (...)` lookup, which keeps each request URL short.
     reconcile_batch_keys: int = 200
-    pipeline_db_url: str = "postgresql://airflow:airflow@postgres/airflow"
+    # No credentials in code: Compose passes the full URL, password included, as PIPELINE_DB_URL.
+    pipeline_db_url: str = "postgresql://postgres/airflow"
     source_name: str = "nyc311_service_requests"
     flush_timeout_seconds: float = 60.0
 
