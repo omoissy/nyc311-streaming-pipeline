@@ -26,15 +26,16 @@ from metrics import (
 from psycopg2 import connect
 
 AIRFLOW_URL = os.getenv("AIRFLOW_URL", "http://airflow-webserver:8080")
-AIRFLOW_USER = os.getenv("AIRFLOW_ADMIN_USER", "airflow")
-AIRFLOW_PASSWORD = os.getenv("AIRFLOW_ADMIN_PASSWORD", "airflow")
+AIRFLOW_USER = os.getenv("AIRFLOW_ADMIN_USER", "")
+AIRFLOW_PASSWORD = os.getenv("AIRFLOW_ADMIN_PASSWORD", "")
 KAFKA_BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:29092")
 KAFKA_TOPIC = os.getenv("KAFKA_TOPIC", "nyc311_requests")
 KAFKA_DLQ_TOPIC = os.getenv("KAFKA_DLQ_TOPIC", "nyc311_requests_dlq")
 CASSANDRA_HOST = os.getenv("CASSANDRA_HOST", "cassandra")
 CASSANDRA_PORT = int(os.getenv("CASSANDRA_PORT", "9042"))
 CASSANDRA_KEYSPACE = os.getenv("CASSANDRA_KEYSPACE", "nyc311_streams")
-PIPELINE_DB_URL = os.getenv("PIPELINE_DB_URL", "postgresql://airflow:airflow@postgres/airflow")
+# Credentials come from the environment (docker-compose.yml reads them from .env).
+PIPELINE_DB_URL = os.getenv("PIPELINE_DB_URL", "postgresql://postgres/airflow")
 GITHUB_REPO = os.getenv("GITHUB_REPO", "omoissy/nyc311-streaming-pipeline")
 # Charts read every stored request up to this many rows, and say so if they hit it.
 MAX_ROWS = int(os.getenv("DASHBOARD_MAX_ROWS", "300000"))

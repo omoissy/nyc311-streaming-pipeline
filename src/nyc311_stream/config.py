@@ -30,7 +30,8 @@ class Settings:
     # Each refresh re-reads requests created this many days back, which picks up
     # late-published requests and status/closure changes inside the window.
     refresh_window_days: int = 7
-    pipeline_db_url: str = "postgresql://airflow:airflow@postgres/airflow"
+    # No credentials in code: Compose passes the full URL, password included, as PIPELINE_DB_URL.
+    pipeline_db_url: str = "postgresql://postgres/airflow"
     source_name: str = "nyc311_service_requests"
     flush_timeout_seconds: float = 60.0
 
