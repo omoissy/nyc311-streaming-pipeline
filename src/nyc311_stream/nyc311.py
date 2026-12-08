@@ -14,6 +14,7 @@ Two facts about the source shape this client:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -26,6 +27,8 @@ from urllib3.util.retry import Retry
 NYC_TZ = ZoneInfo("America/New_York")
 RETRY_STATUSES = (429, 500, 502, 503, 504)
 FLOATING_FORMAT = "%Y-%m-%dT%H:%M:%S.%f"
+# NYC 311 keys are numeric strings; anything else is refused before it reaches SoQL.
+KEY_PATTERN = re.compile(r"^[0-9A-Za-z_-]{1,32}$")
 
 
 class NYC311Error(RuntimeError):
@@ -110,6 +113,17 @@ def page_where(start: str, cursor: Cursor | None) -> str:
     )
 
 
+def keys_where(keys: list[str]) -> str:
+    """SoQL filter that looks up specific requests by `unique_key`."""
+    if not keys:
+        raise NYC311Error("keys_where needs at least one key")
+    for key in keys:
+        if not isinstance(key, str) or not KEY_PATTERN.fullmatch(key):
+            raise NYC311Error(f"not a valid NYC 311 unique_key: {key!r}")
+    quoted = ", ".join(f"'{key}'" for key in keys)
+    return f"unique_key in ({quoted})"
+
+
 def _check_literal(value: str) -> None:
     # Anything else would either be rejected by Socrata or break out of the quotes.
     try:
@@ -162,11 +176,30 @@ class NYC311Client:
                 "$limit": limit,
             },
         )
-        if not isinstance(payload, list):
-            raise NYC311Error("NYC Open Data response was not a list")
-        if not all(isinstance(record, dict) for record in payload):
-            raise NYC311Error("NYC Open Data response contained a non-object record")
-        return payload
+        return _check_records(payload)
+
+    def fetch_by_keys(self, keys: list[str]) -> list[dict]:
+        """Current version of specific requests, whatever their `created_date`.
+
+        Keys that NYC no longer publishes are simply absent from the response.
+        """
+        payload = self._get_json(
+            self.base_url,
+            params={
+                "$select": "*, :updated_at",
+                "$where": keys_where(keys),
+                "$limit": len(keys),
+            },
+        )
+        return _check_records(payload)
+
+
+def _check_records(payload: Any) -> list[dict]:
+    if not isinstance(payload, list):
+        raise NYC311Error("NYC Open Data response was not a list")
+    if not all(isinstance(record, dict) for record in payload):
+        raise NYC311Error("NYC Open Data response contained a non-object record")
+    return payload
 
 
 def cursor_after(page: list[dict]) -> Cursor | None:
