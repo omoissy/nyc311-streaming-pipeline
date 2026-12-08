@@ -5,5 +5,5 @@ pandas==2.2.3
 # Pulled in by streamlit; set a floor because releases before 13.0.0 have known CVEs.
 pillow>=13.0.0
 psycopg2-binary==2.9.10
-requests>=2.33.0
+requests>=2.34.2
 streamlit==1.68.0
