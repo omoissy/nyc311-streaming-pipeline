@@ -1,8 +1,28 @@
 # NYC 311 Real-Time Data Streaming Pipeline
 
 [![CI](https://github.com/omoissy/nyc311-streaming-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/omoissy/nyc311-streaming-pipeline/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
 
 **Airflow · Kafka (KRaft) · Spark Structured Streaming · Cassandra · Postgres · Docker Compose**
+
+A streaming pipeline that keeps an up-to-date, deduplicated copy of NYC's real 311 service requests, including closures that NYC publishes after the refresh window has moved on.
+
+**Headline result:** in the seeded late-closure replay below, a 7-day refresh alone leaves a closed request showing Open; the reconciliation step finds and fixes it with one key lookup. CI builds the full 13-service Docker Compose stack and runs an end-to-end check on every push.
+
+![Charts from dashboard/metrics.py over 67,955 real NYC 311 requests](docs/offline-snapshot.png)
+
+*The charts above come from [`scripts/offline_snapshot.py`](scripts/offline_snapshot.py), not from a screenshot of the live dashboard. It pulled 67,955 real requests (created Dec 4 to Dec 11, 2026) with the pipeline's own API client, then drew them with the dashboard's `dashboard/metrics.py` functions. Kafka, Cassandra and Airflow were not running.*
+
+**Measured throughput (local, not the deployed stack):** the same run timed the producer's validation (`format_request`) at about 70,000 rows/s, and the Spark job's `parse_requests` + `valid_requests` at about 28,000 messages/s (`local[*]` on 8 vCPUs, Spark 3.5.8, Python 3.12, median of 3 timed runs after a warm-up). Raw numbers are in [`docs/offline-snapshot.json`](docs/offline-snapshot.json). They vary between runs on a shared machine, and they leave out Kafka, Cassandra and network time.
+
+**Quickstart** (Python 3.11+, no Docker needed):
+
+```bash
+make install && make replay-late-closure
+```
+
+The full stack (Docker, about 6 GB of RAM) is under [Quick start](#quick-start).
 
 ## Case study: a closure that lands after the refresh window
 

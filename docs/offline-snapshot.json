@@ -1,0 +1,34 @@
+{
+  "fetched_at_utc": "2026-12-12T04:29:25+00:00",
+  "window_days": 7,
+  "fetched_rows": 67955,
+  "fetch_seconds": 53.3,
+  "validation": {
+    "valid": 67955,
+    "invalid": 0,
+    "seconds": 0.971,
+    "rows_per_second": 69958
+  },
+  "machine": {
+    "python": "3.12.16",
+    "cpus": 8,
+    "platform": "Linux-6.12.115+-x86_64-with-glibc2.41"
+  },
+  "spark": {
+    "spark_version": "3.5.8",
+    "master": "local[*]",
+    "input_messages": 67955,
+    "valid_newest_per_key": 67955,
+    "rejected": 0,
+    "median_seconds_of_3": 2.433,
+    "messages_per_second": 27931
+  },
+  "charts": {
+    "rows": 67955,
+    "closed": 40548,
+    "open": 27407,
+    "closed_before_created": 56,
+    "created_from": "2026-12-04 23:29:27-05:00",
+    "created_to": "2026-12-11 02:05:05-05:00"
+  }
+}
