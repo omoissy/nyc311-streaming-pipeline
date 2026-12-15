@@ -13,3 +13,4 @@ derby.log
 .idea/
 .vscode/
 *.egg-info/
+.hypothesis/
