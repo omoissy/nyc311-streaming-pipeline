@@ -1,4 +1,4 @@
-.PHONY: install test replay-late-closure replay-check lint dashboard-check check compose-up compose-down e2e logs clean
+.PHONY: install test replay-late-closure replay-check lint dashboard-check check pins-check compose-up compose-down e2e logs clean
 
 install:
 	python3 -m pip install -e .[dev]
@@ -21,7 +21,11 @@ lint:
 dashboard-check:
 	python3 -m compileall -q dashboard/app.py
 
-check: lint dashboard-check test replay-check
+# Every file that installs a package must pin the same version (spark/Dockerfile included).
+pins-check:
+	python3 scripts/check_pins.py
+
+check: lint dashboard-check pins-check test replay-check
 
 compose-up:
 	docker compose up -d --build
