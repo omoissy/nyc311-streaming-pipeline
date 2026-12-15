@@ -25,12 +25,12 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import pandas as pd  # noqa: E402
-from metrics import data_quality, hourly_volume, prepare, resolution_times, top_counts  # noqa: E402
+import matplotlib.pyplot as plt
+import pandas as pd
+from metrics import data_quality, hourly_volume, prepare, resolution_times, top_counts
 
-from nyc311_stream.nyc311 import NYC311Client, cursor_after, window_start  # noqa: E402
-from nyc311_stream.transform import InvalidRecord, format_request  # noqa: E402
+from nyc311_stream.nyc311 import NYC311Client, cursor_after, window_start
+from nyc311_stream.transform import InvalidRecord, format_request
 
 ROOT = Path(__file__).resolve().parents[1]
 ACCENT = "#2563eb"

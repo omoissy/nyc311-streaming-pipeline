@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from nyc311_stream.transform import SCHEMA_VERSION, InvalidRecord, format_request
+
+# A list where a dict belongs, typed Any so a type checker accepts the deliberate mistake.
+NOT_A_RECORD: Any = ["not", "a", "record"]
 
 
 def test_format_request_normalizes_real_source_fields(raw_request):
@@ -80,4 +85,4 @@ def test_invalid_source_rows_are_rejected(raw_request, mutate, message):
 
 def test_non_object_record_is_rejected():
     with pytest.raises(InvalidRecord, match="not an object"):
-        format_request(["not", "a", "record"])  # type: ignore[arg-type]
+        format_request(NOT_A_RECORD)
