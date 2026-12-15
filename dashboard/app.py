@@ -11,9 +11,10 @@ import altair as alt
 import pandas as pd
 import requests
 import streamlit as st
-from cassandra.cluster import Cluster
+from cassandra import DriverException
+from cassandra.cluster import Cluster, NoHostAvailable
 from cassandra.query import SimpleStatement
-from confluent_kafka import Consumer, TopicPartition
+from confluent_kafka import Consumer, KafkaException, TopicPartition
 from metrics import (
     RECENT_HOURS_MAY_BE_INCOMPLETE,
     data_quality,
@@ -23,6 +24,7 @@ from metrics import (
     resolution_times,
     top_counts,
 )
+from psycopg2 import Error as PostgresError
 from psycopg2 import connect
 
 AIRFLOW_URL = os.getenv("AIRFLOW_URL", "http://airflow-webserver:8080")
@@ -39,6 +41,12 @@ PIPELINE_DB_URL = os.getenv("PIPELINE_DB_URL", "postgresql://postgres/airflow")
 GITHUB_REPO = os.getenv("GITHUB_REPO", "omoissy/nyc311-streaming-pipeline")
 # Charts read every stored request up to this many rows, and say so if they hit it.
 MAX_ROWS = int(os.getenv("DASHBOARD_MAX_ROWS", "300000"))
+
+# What each backend raises while it is down or still starting. The page shows the error
+# and keeps rendering; anything else is a bug and should fail loudly.
+CASSANDRA_ERRORS = (NoHostAvailable, DriverException)
+KAFKA_ERRORS = (KafkaException,)
+POSTGRES_ERRORS = (PostgresError,)
 
 ACCENT = "#2563eb"
 COMPOSE_SERVICES = [
@@ -112,7 +120,7 @@ def load_postgres_state() -> tuple[dict[str, Any] | None, pd.DataFrame]:
             "complete, updated_at FROM pipeline.refresh_state"
         )
         row = cursor.fetchone()
-        state = dict(zip([d.name for d in cursor.description], row)) if row else None
+        state = dict(zip([d.name for d in cursor.description], row, strict=True)) if row else None
 
         cursor.execute(
             "SELECT finished_at, status, pages, fetched, produced, dead_lettered, "
@@ -342,7 +350,7 @@ def render_operations(
         st.markdown("**Records Spark rejected**")
         try:
             rejected = load_rejected()
-        except Exception as exc:
+        except CASSANDRA_ERRORS as exc:
             st.warning(f"Cassandra unavailable: {exc}")
         else:
             if rejected.empty:
@@ -382,20 +390,20 @@ def main() -> None:
 
     try:
         kafka = kafka_status()
-    except Exception:
+    except KAFKA_ERRORS:
         kafka = None
     render_health(kafka)
 
     try:
         data, truncated = load_requests()
-    except Exception as exc:
+    except CASSANDRA_ERRORS as exc:
         st.error(f"Cassandra is not ready: {exc}")
         data, truncated = pd.DataFrame(), False
     render_charts(data, truncated)
 
     try:
         state, runs = load_postgres_state()
-    except Exception as exc:
+    except POSTGRES_ERRORS as exc:
         st.error(f"Postgres state is not ready: {exc}")
         state, runs = None, pd.DataFrame()
     render_operations(state, runs, kafka)

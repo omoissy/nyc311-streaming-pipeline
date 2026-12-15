@@ -38,7 +38,9 @@ line-length = 100
 exclude = [".venv", "venv"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP"]
+# B and BLE catch bug patterns, such as a bare `except Exception` that hides real errors.
+# RUF100 fails on a `noqa` that no longer suppresses anything; PGH bans blanket ones.
+select = ["E", "F", "I", "UP", "B", "BLE", "RUF100", "PGH"]
 
 [tool.ruff.lint.isort]
 # The repo's cassandra/ folder holds CQL, not the cassandra-driver package.
