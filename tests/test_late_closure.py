@@ -100,7 +100,7 @@ def test_failed_reconciliation_is_retried_on_the_next_run():
     result = run(source, store, sink, RUN_NOV_12)
 
     assert result["status"] == "success"
-    assert result["fetched"] == 0
+    assert result["fetched"] == 1  # the late request, read again by reconciliation
     assert sink.table[LATE_KEY]["status"] == "Closed"
 
 
