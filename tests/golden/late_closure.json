@@ -1,0 +1,44 @@
+{
+  "case": "Seeded case, not a recorded outage: request 70000100 created Nov 1, captured Open, closed by NYC on Nov 11, published in the Nov 12 load.",
+  "window_only": {
+    "key_lookups": 0,
+    "last_audit_row": {
+      "dead_lettered": 0,
+      "fetched": 1,
+      "produced": 1,
+      "reconcile_checked": 0,
+      "reconcile_closed": 0,
+      "refresh_complete": true,
+      "status": "success"
+    },
+    "late_request": {
+      "closed_date": null,
+      "status": "Open"
+    },
+    "rows_in_table": 3,
+    "still_tracked_open": [
+      "70000100",
+      "70000200"
+    ]
+  },
+  "window_plus_reconciliation": {
+    "key_lookups": 1,
+    "last_audit_row": {
+      "dead_lettered": 0,
+      "fetched": 2,
+      "produced": 2,
+      "reconcile_checked": 1,
+      "reconcile_closed": 1,
+      "refresh_complete": true,
+      "status": "success"
+    },
+    "late_request": {
+      "closed_date": "2026-11-11T19:05:00.000Z",
+      "status": "Closed"
+    },
+    "rows_in_table": 3,
+    "still_tracked_open": [
+      "70000200"
+    ]
+  }
+}
