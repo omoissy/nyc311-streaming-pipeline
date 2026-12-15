@@ -4,8 +4,12 @@
 Ingests real NYC 311 service requests from NYC Open Data into Kafka. Each run checks
 when NYC last loaded data; after a new load it re-reads every request created in the
 last `refresh_window_days`, so new requests, late arrivals and status/closure changes
-all reach Cassandra (upserted on `unique_key`). Without a new load the run is a no-op.
+all reach Cassandra (upserted on `unique_key`). Once the window is done, requests last
+seen open that are older than the window are looked up by key, so late closures land too.
+Without a new load the run is a no-op.
 Postgres stores the refresh progress and an audit row for every run, including failures.
+The quality gate fails the run when too many of the rows it read, from the window or from
+reconciliation, were rejected.
 """
 
 from __future__ import annotations
@@ -85,16 +89,14 @@ def nyc311_stream():
 
     @task
     def quality_gate(stats: dict) -> None:
+        from nyc311_stream.quality import reject_problem
+
         log.info("NYC 311 ingestion stats: %s", stats)
         if stats["fetched"] == 0:
             log.info("No new NYC data was loaded since the last refresh; healthy no-op")
-            return
-        reject_ratio = stats["dead_lettered"] / stats["fetched"]
-        if reject_ratio > MAX_REJECT_RATIO:
-            raise AirflowFailException(
-                f"{reject_ratio:.0%} of records were rejected "
-                f"(limit {MAX_REJECT_RATIO:.0%})"
-            )
+        problem = reject_problem(stats, MAX_REJECT_RATIO)
+        if problem:
+            raise AirflowFailException(problem)
 
     topics = ensure_kafka_topics()
     stats = ingest_nyc311()

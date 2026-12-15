@@ -65,6 +65,7 @@ class StreamStats:
 class ReconcileStats:
     checked: int = 0
     closed: int = 0
+    fetched: int = 0
     produced: int = 0
     dead_lettered: int = 0
 
@@ -259,6 +260,7 @@ def reconcile_open_requests(
     for offset in range(0, len(keys), settings.reconcile_batch_keys):
         batch = keys[offset : offset + settings.reconcile_batch_keys]
         for raw in client.fetch_by_keys(batch):
+            result.fetched += 1
             record = _publish(producer, settings, raw, on_delivery)
             if record is None:
                 result.dead_lettered += 1
@@ -364,6 +366,10 @@ def run_ingestion(
                 reconcile = reconcile_open_requests(
                     client, producer, settings, state_store, before=start, now=now()
                 )
+                # Reconciled rows count like window rows, so the quality gate also
+                # checks a run that only reconciled (tests/test_run_counts.py).
+                stats.fetched += reconcile.fetched
+                stats.produced += reconcile.produced
                 stats.dead_lettered += reconcile.dead_lettered
             state_store.save_state(
                 settings.source_name,

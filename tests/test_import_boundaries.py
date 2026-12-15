@@ -16,6 +16,7 @@ DRIVERS = ("confluent_kafka", "psycopg2", "cassandra", "pyspark")
 CORE_MODULES = (
     "nyc311_stream.config",
     "nyc311_stream.nyc311",
+    "nyc311_stream.quality",
     "nyc311_stream.transform",
     "nyc311_stream.state",
     "nyc311_stream.producer",
