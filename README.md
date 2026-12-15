@@ -43,7 +43,7 @@ flowchart LR
 
 **Why this design.** Widening the window to 90 days would re-read roughly 13 times as many rows on every load to find a few closures. Key lookups only touch requests the pipeline already believes are open. The work is bounded on purpose: only requests created within `RECONCILE_LOOKBACK_DAYS` (default 90), at most `RECONCILE_MAX_KEYS` per run (default 2,000), in lookups of 200 keys. A larger backlog is worked through over several loads, oldest-checked first, instead of making one run unpredictable. Reconciliation runs only after Kafka acknowledges the refresh, and a failed reconciliation is retried on the next run without re-reading the window. The closure lands as a newer version of the same key, so Spark's newest-version-wins rule and Cassandra's upsert replace the row instead of adding one.
 
-**What the tests prove.** `tests/test_late_closure.py` replays a **seeded case**, not a recorded outage. Request 70000100 is captured Open on Nov 1, closed by NYC on Nov 11, and published in the Nov 12 load:
+**What the tests prove.** `src/nyc311_stream/replay.py` replays a **seeded case**, not a recorded outage, and `make replay-check` (part of `make check` in CI) fails if the result drifts from [`tests/golden/late_closure.json`](tests/golden/late_closure.json). Request 70000100 is captured Open on Nov 1, closed by NYC on Nov 11, and published in the Nov 12 load:
 
 ```text
 pipeline                  status   closed_date (UTC)          rows in table  lookups
@@ -168,7 +168,8 @@ Stop the stack with `docker compose down`. Use `docker compose down -v` to remov
 
 ```bash
 make install   # package plus pytest, ruff, and PySpark
-make check     # lint plus all unit and contract tests
+make check     # lint, all unit and contract tests, and the golden replay check
+make replay-check  # offline late-closure replay compared with its golden file (no Docker)
 make compose-up
 make e2e
 make compose-down
