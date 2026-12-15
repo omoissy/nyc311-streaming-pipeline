@@ -14,10 +14,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-from typing import Any, Protocol
-
-from confluent_kafka import KafkaError, KafkaException, Producer
-from confluent_kafka.admin import AdminClient, NewTopic
+from typing import TYPE_CHECKING, Any, Protocol
 
 from nyc311_stream.config import Settings
 from nyc311_stream.nyc311 import (
@@ -29,6 +26,11 @@ from nyc311_stream.nyc311 import (
 )
 from nyc311_stream.state import PostgresStateStore, RefreshState
 from nyc311_stream.transform import InvalidRecord, format_request
+
+if TYPE_CHECKING:
+    # The Kafka client is imported where it is used, so the replay and the core
+    # library run without it (tests/test_import_boundaries.py).
+    from confluent_kafka import KafkaError, Producer
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +65,7 @@ class StreamStats:
 class ReconcileStats:
     checked: int = 0
     closed: int = 0
+    fetched: int = 0
     produced: int = 0
     dead_lettered: int = 0
 
@@ -112,6 +115,8 @@ def _flush(producer: Producer, settings: Settings, stats: StreamStats) -> None:
 
 
 def build_producer(bootstrap_servers: str) -> Producer:
+    from confluent_kafka import Producer
+
     return Producer(
         {
             "bootstrap.servers": bootstrap_servers,
@@ -140,6 +145,9 @@ def ensure_topics(
     replication_factor: int = 1,
     timeout: float = 30.0,
 ) -> list[str]:
+    from confluent_kafka import KafkaError, KafkaException
+    from confluent_kafka.admin import AdminClient, NewTopic
+
     admin = AdminClient({"bootstrap.servers": bootstrap_servers})
     existing = set(admin.list_topics(timeout=timeout).topics)
     missing = [
@@ -252,6 +260,7 @@ def reconcile_open_requests(
     for offset in range(0, len(keys), settings.reconcile_batch_keys):
         batch = keys[offset : offset + settings.reconcile_batch_keys]
         for raw in client.fetch_by_keys(batch):
+            result.fetched += 1
             record = _publish(producer, settings, raw, on_delivery)
             if record is None:
                 result.dead_lettered += 1
@@ -357,6 +366,10 @@ def run_ingestion(
                 reconcile = reconcile_open_requests(
                     client, producer, settings, state_store, before=start, now=now()
                 )
+                # Reconciled rows count like window rows, so the quality gate also
+                # checks a run that only reconciled (tests/test_run_counts.py).
+                stats.fetched += reconcile.fetched
+                stats.produced += reconcile.produced
                 stats.dead_lettered += reconcile.dead_lettered
             state_store.save_state(
                 settings.source_name,
